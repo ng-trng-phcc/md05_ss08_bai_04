@@ -1,0 +1,265 @@
+name: GHCR Pull and Verify
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verify-image:
+    name: Pull and Verify Published Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Normalize lowercase GHCR image reference
+        shell: bash
+        env:
+          IMAGE_OWNER: ${{ github.repository_owner }}
+          IMAGE_NAME: payment-service
+          IMAGE_VERSION: '1.0.0'
+          EXAMPLE_OWNER: NG-TRNG-PHCC
+          EXAMPLE_NAME: Payment-Service
+        run: |
+          set -euo pipefail
+          OWNER_LC="${IMAGE_OWNER,,}"
+          NAME_LC="${IMAGE_NAME,,}"
+          IMAGE_REF="ghcr.io/${OWNER_LC}/${NAME_LC}:${IMAGE_VERSION}"
+
+          # Harmless normalization example: repository components are lowercase.
+          EXAMPLE_OWNER_LC="${EXAMPLE_OWNER,,}"
+          EXAMPLE_NAME_LC="${EXAMPLE_NAME,,}"
+          EXAMPLE_REF="ghcr.io/${EXAMPLE_OWNER_LC}/${EXAMPLE_NAME_LC}:1.0.0"
+          test "$EXAMPLE_REF" = 'ghcr.io/ng-trng-phcc/payment-service:1.0.0'
+          test "$IMAGE_REF" = 'ghcr.io/ng-trng-phcc/payment-service:1.0.0'
+
+          printf 'IMAGE_REF=%s\n' "$IMAGE_REF" >> "$GITHUB_ENV"
+          printf 'EXPECTED_INDEX_DIGEST=%s\n' \
+            'sha256:be9ea5586b301d65b0860a98d5f7a92eeabc465dca2f7496f5872ec8944ce41f' \
+            >> "$GITHUB_ENV"
+          printf 'EXPECTED_PLATFORM_DIGEST=%s\n' \
+            'sha256:75e3c007db82899df1ed47eecdfd8b697daab2be091a302ac035e3a19fddfdf4' \
+            >> "$GITHUB_ENV"
+          printf 'EXPECTED_IMAGE_ID=%s\n' \
+            'sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade' \
+            >> "$GITHUB_ENV"
+          printf 'Resolved image: %s\n' "$IMAGE_REF"
+          printf 'Published index digest baseline: %s\n' \
+            'sha256:be9ea5586b301d65b0860a98d5f7a92eeabc465dca2f7496f5872ec8944ce41f'
+          printf 'Normalization example: %s\n' "$EXAMPLE_REF"
+
+      - name: Authenticate to GHCR with GITHUB_TOKEN
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USERNAME: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          set +x
+          start_ns=$(date +%s%N)
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+            --username "$GHCR_USERNAME" \
+            --password-stdin
+          end_ns=$(date +%s%N)
+          elapsed_ms=$(((end_ns - start_ns) / 1000000))
+          printf 'GHCR authentication duration: %s ms\n' "$elapsed_ms"
+          printf '| GHCR authentication | %s ms | PASS |\n' "$elapsed_ms" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare isolated PostgreSQL runtime dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          start_ns=$(date +%s%N)
+          NETWORK_NAME='ss08-bai04-net'
+          DB_CONTAINER='ss08-bai04-postgres'
+          DB_NAME='quickbite_verify'
+          DB_USER='quickbite_verify'
+          DB_PASSWORD="$(openssl rand -hex 24)"
+          JWT_SECRET_KEY="$(openssl rand -hex 32)"
+          DEMO_USER_PASSWORD="$(openssl rand -hex 20)"
+
+          echo "::add-mask::$DB_PASSWORD"
+          echo "::add-mask::$JWT_SECRET_KEY"
+          echo "::add-mask::$DEMO_USER_PASSWORD"
+          {
+            printf 'DB_NAME=%s\n' "$DB_NAME"
+            printf 'DB_USER=%s\n' "$DB_USER"
+            printf 'DB_PASSWORD=%s\n' "$DB_PASSWORD"
+            printf 'JWT_SECRET_KEY=%s\n' "$JWT_SECRET_KEY"
+            printf 'DEMO_USER_PASSWORD=%s\n' "$DEMO_USER_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+          docker network create "$NETWORK_NAME"
+          docker pull \
+            'postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325'
+          docker run -d \
+            --name "$DB_CONTAINER" \
+            --network "$NETWORK_NAME" \
+            --restart no \
+            --health-cmd "pg_isready -U $DB_USER -d $DB_NAME" \
+            --health-interval 1s \
+            --health-timeout 2s \
+            --health-retries 30 \
+            --health-start-period 3s \
+            --env POSTGRES_DB="$DB_NAME" \
+            --env POSTGRES_USER="$DB_USER" \
+            --env POSTGRES_PASSWORD="$DB_PASSWORD" \
+            'postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325' \
+            >/dev/null
+
+          for attempt in $(seq 1 45); do
+            db_state=$(docker inspect --format '{{.State.Health.Status}}' "$DB_CONTAINER")
+            if [ "$db_state" = healthy ]; then
+              break
+            fi
+            if [ "$db_state" = unhealthy ]; then
+              docker logs --tail 100 "$DB_CONTAINER"
+              exit 1
+            fi
+            sleep 1
+          done
+          test "$(docker inspect --format '{{.State.Health.Status}}' "$DB_CONTAINER")" = healthy
+          end_ns=$(date +%s%N)
+          elapsed_ms=$(((end_ns - start_ns) / 1000000))
+          printf 'Temporary PostgreSQL is healthy on an isolated, unpublished Docker network.\n'
+          printf 'Dependency setup duration: %s ms\n' "$elapsed_ms"
+          printf '| PostgreSQL setup/readiness | %s ms | PASS |\n' "$elapsed_ms" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Pull and verify published image digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          start_ns=$(date +%s%N)
+          docker pull "$IMAGE_REF" 2>&1 | tee "$RUNNER_TEMP/image-pull.log"
+          actual_index_digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/image-pull.log" | tail -n 1)
+          test "$actual_index_digest" = "$EXPECTED_INDEX_DIGEST"
+
+          actual_image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
+          test "$actual_image_id" = "$EXPECTED_IMAGE_ID"
+          actual_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_REF")
+          test "$actual_platform" = 'linux/amd64'
+          repo_digests=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_REF")
+          if ! grep -Fq "$EXPECTED_PLATFORM_DIGEST" <<<"$repo_digests" && \
+             ! grep -Fq "$EXPECTED_INDEX_DIGEST" <<<"$repo_digests"; then
+            printf 'RepoDigests did not contain either approved manifest digest.\n' >&2
+            exit 1
+          fi
+          printf 'Verified index digest: %s\n' "$actual_index_digest"
+          printf 'Expected linux/amd64 manifest digest: %s\n' "$EXPECTED_PLATFORM_DIGEST"
+          printf 'Local image configuration ID: %s\n' "$actual_image_id"
+          printf 'Local platform: %s\n' "$actual_platform"
+          printf 'Docker RepoDigests: %s\n' "$repo_digests"
+
+          end_ns=$(date +%s%N)
+          elapsed_ms=$(((end_ns - start_ns) / 1000000))
+          printf 'Image pull and provenance verification duration: %s ms\n' "$elapsed_ms"
+          printf '| GHCR image pull + digest/config verification | %s ms | PASS |\n' "$elapsed_ms" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Start detached application container
+        shell: bash
+        env:
+          DB_HOST: ss08-bai04-postgres
+          DB_PORT: '5432'
+          SERVER_PORT: '8081'
+        run: |
+          set -euo pipefail
+          start_ns=$(date +%s%N)
+          docker run -d \
+            --name ss08-bai04-verify \
+            --network ss08-bai04-net \
+            --publish 127.0.0.1:18081:8081 \
+            --restart no \
+            --env DB_HOST \
+            --env DB_PORT \
+            --env DB_NAME \
+            --env DB_USERNAME="$DB_USER" \
+            --env DB_PASSWORD \
+            --env JWT_SECRET_KEY \
+            --env DEMO_USER_PASSWORD \
+            --env SERVER_PORT \
+            "$IMAGE_REF"
+          end_ns=$(date +%s%N)
+          elapsed_ms=$(((end_ns - start_ns) / 1000000))
+          printf 'Detached container creation duration: %s ms\n' "$elapsed_ms"
+          printf '| Detached application container creation | %s ms | PASS |\n' "$elapsed_ms" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify application runtime and readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          start_ns=$(date +%s%N)
+          expected_image_id="$EXPECTED_IMAGE_ID"
+          actual_image_id=$(docker inspect --format '{{.Image}}' ss08-bai04-verify)
+          test "$actual_image_id" = "$expected_image_id"
+          configured_entrypoint=$(docker inspect --format '{{json .Config.Entrypoint}}' ss08-bai04-verify)
+          test "$configured_entrypoint" = '["java","-jar","app.jar"]'
+          printf 'Container uses expected image ID: %s\n' "$actual_image_id"
+          printf 'Image entrypoint: %s\n' "$configured_entrypoint"
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            running=$(docker inspect --format '{{.State.Running}}' ss08-bai04-verify)
+            if [ "$running" != true ]; then
+              printf 'Application container stopped before readiness.\n'
+              docker inspect --format 'status={{.State.Status}} exit={{.State.ExitCode}} restarts={{.RestartCount}}' ss08-bai04-verify
+              docker logs --tail 100 ss08-bai04-verify
+              exit 1
+            fi
+            if health_json=$(curl --silent --show-error --fail --max-time 2 \
+              'http://127.0.0.1:18081/actuator/health' 2>/dev/null); then
+              if printf '%s' "$health_json" | python3 -c \
+                'import json,sys; sys.exit(0 if json.load(sys.stdin).get("status") == "UP" else 1)'; then
+                printf 'Actuator readiness: %s\n' "$health_json"
+                ready=1
+                break
+              fi
+            fi
+            sleep 1
+          done
+          test "$ready" -eq 1
+
+          status=$(docker inspect --format '{{.State.Status}}' ss08-bai04-verify)
+          running=$(docker inspect --format '{{.State.Running}}' ss08-bai04-verify)
+          restarts=$(docker inspect --format '{{.RestartCount}}' ss08-bai04-verify)
+          test "$status" = running
+          test "$running" = true
+          test "$restarts" = 0
+          docker ps --filter name=ss08-bai04-verify
+          docker inspect --format 'status={{.State.Status}} running={{.State.Running}} restarts={{.RestartCount}} image={{.Image}} entrypoint={{json .Config.Entrypoint}}' ss08-bai04-verify
+          docker logs --tail 100 ss08-bai04-verify
+
+          end_ns=$(date +%s%N)
+          elapsed_ms=$(((end_ns - start_ns) / 1000000))
+          printf 'Application startup and readiness duration: %s ms\n' "$elapsed_ms"
+          printf '| Application runtime + actuator readiness | %s ms | PASS |\n' "$elapsed_ms" \
+            >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Cleanup temporary containers and GHCR login
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          start_ns=$(date +%s%N)
+          for container in ss08-bai04-verify ss08-bai04-postgres; do
+            if docker container inspect "$container" >/dev/null 2>&1; then
+              docker rm -f "$container"
+            fi
+          done
+          if docker network inspect ss08-bai04-net >/dev/null 2>&1; then
+            docker network rm ss08-bai04-net
+          fi
+          docker logout ghcr.io
+          end_ns=$(date +%s%N)
+          elapsed_ms=$(((end_ns - start_ns) / 1000000))
+          printf 'Temporary container/network cleanup and registry logout duration: %s ms\n' "$elapsed_ms"
+          printf '| Cleanup + docker logout | %s ms | completed |\n' "$elapsed_ms" \
+            >> "$GITHUB_STEP_SUMMARY"

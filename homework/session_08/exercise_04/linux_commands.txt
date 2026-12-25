@@ -1,0 +1,72 @@
+Linux command log — SS08 Exercise 04
+Date: 2026-12-25 (workstation local timezone)
+Secrets, tokens and unrelated shell history intentionally omitted.
+
+[WORKSTATION — preflight]
+pwd
+git --version
+gh --version
+gh auth status
+gh api user --jq .login
+ls -la /home/white_ember/DevOps-Lab
+git -C /home/white_ember/DevOps-Lab/md05_ss08_bai_03 status --short --branch
+git -C /home/white_ember/DevOps-Lab/md05_ss08_bai_03 log -5 --oneline --decorate
+gh api repos/ng-trng-phcc/md05_ss08_bai_03 --jq '{full_name,private,default_branch}'
+gh api /users/ng-trng-phcc/packages?package_type=container --paginate
+gh api repos/ng-trng-phcc/md05_ss08_bai_03/actions/runs
+docker info --format '{{.ServerVersion}} {{.Architecture}}'
+
+[WORKSTATION — Exercise 03 dependency/provenance]
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/Dockerfile
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/docs/package-verification.md
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/docs/research-notes.md
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/docs/authentication-and-security.md
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/docs/evidence/remote-manifest-and-pull.log
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/docs/evidence/anonymous-manifest-pull.log
+docker buildx imagetools inspect ghcr.io/ng-trng-phcc/payment-service:1.0.0
+cat /home/white_ember/DevOps-Lab/md05_ss08_bai_03/build/resources/main/application.yml
+sed -n '1,240p' /home/white_ember/DevOps-Lab/md05_ss08_bai_03/build.gradle
+sed -n '1,220p' /home/white_ember/DevOps-Lab/md05_ss08_bai_03/src/main/java/com/quickbite/user_service/configs/DataSeeder.java
+sed -n '1,180p' /home/white_ember/DevOps-Lab/md05_ss08_bai_03/src/main/java/com/quickbite/user_service/configs/security/SecurityConfig.java
+
+[WORKSTATION — anonymous GHCR OCI manifest/config verification; Python urllib]
+GET https://ghcr.io/token?scope=repository:ng-trng-phcc/payment-service:pull
+GET https://ghcr.io/v2/ng-trng-phcc/payment-service/manifests/1.0.0
+GET https://ghcr.io/v2/ng-trng-phcc/payment-service/manifests/sha256:75e3c007db82899df1ed47eecdfd8b697daab2be091a302ac035e3a19fddfdf4
+GET https://ghcr.io/v2/ng-trng-phcc/payment-service/blobs/sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade
+gh api repos/ng-trng-phcc/md05_ss08_bai_04
+gh repo create ng-trng-phcc/md05_ss08_bai_04 --public --description 'Rikkei DevOps Module 05 Session 08 Exercise 04: authenticate with GITHUB_TOKEN, pull the existing GHCR image and verify its runtime'
+gh repo clone ng-trng-phcc/md05_ss08_bai_04 /home/white_ember/DevOps-Lab/md05_ss08_bai_04
+git -C /home/white_ember/DevOps-Lab/md05_ss08_bai_04 config user.name 'ng.trgg.phcc'
+git -C /home/white_ember/DevOps-Lab/md05_ss08_bai_04 config user.email 'phuockt04062005@gmail.com'
+
+[GITHUB ACTIONS RUNNER — commands executed by .github/workflows/ci.yml; not run on workstation]
+docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+docker network create ss08-bai04-net
+docker pull postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
+docker run -d --name ss08-bai04-postgres --network ss08-bai04-net --restart no ...
+docker inspect --format '{{.State.Health.Status}}' ss08-bai04-postgres
+docker pull "$IMAGE_REF"
+docker image inspect --format '{{.Id}}' "$IMAGE_REF"
+docker run -d --name ss08-bai04-verify --network ss08-bai04-net ... "$IMAGE_REF"
+docker ps --filter name=ss08-bai04-verify
+docker inspect ss08-bai04-verify (sanitized formats only)
+docker logs --tail 100 ss08-bai04-verify
+curl --fail "http://${app_ip}:8081/actuator/health"
+docker rm -f ss08-bai04-verify ss08-bai04-postgres
+docker network rm ss08-bai04-net
+docker logout ghcr.io
+
+[WORKSTATION — pending; append actual IDs, outputs, release/cleanup commands after remote run]
+git add .
+git commit -m '25-12-26 | md05_ss08_bài_04 | implement GHCR pull verification workflow'
+git push origin main
+gh run list --repo ng-trng-phcc/md05_ss08_bai_04 --branch main --limit 10
+gh run watch RUN_ID --repo ng-trng-phcc/md05_ss08_bai_04 --exit-status
+gh run view RUN_ID --repo ng-trng-phcc/md05_ss08_bai_04
+gh run view RUN_ID --repo ng-trng-phcc/md05_ss08_bai_04 --log
+gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/RUN_ID/jobs
+gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs
+git add . && git commit -m '25-12-26 | md05_ss08_bài_04' && git push origin main
+gh release create ss08-bai-04 ...
+gh release view ss08-bai-04 --repo ng-trng-phcc/md05_ss08_bai_04
