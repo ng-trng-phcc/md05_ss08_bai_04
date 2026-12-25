@@ -10,6 +10,7 @@ Workflow trên GitHub-hosted `ubuntu-latest` dùng token tự động `secrets.G
 - Package: <https://github.com/ng-trng-phcc/md05_ss08_bai_03/pkgs/container/payment-service>
 - OCI index baseline: `sha256:be9ea5586b301d65b0860a98d5f7a92eeabc465dca2f7496f5872ec8944ce41f`
 - `linux/amd64` manifest: `sha256:75e3c007db82899df1ed47eecdfd8b697daab2be091a302ac035e3a19fddfdf4`
+- OCI config descriptor: `sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade`
 - Package public; public GHCR images có thể pull ẩn danh, nhưng workflow vẫn thực hiện login tường minh theo yêu cầu.
 - **Disclosure:** package tên `payment-service` là alias giáo dục đã được cho phép. Image thực tế chứa QuickBite **user-service** (Java 17 / Spring Boot), không tuyên bố có nghiệp vụ payment.
 

@@ -12,7 +12,8 @@
 - Source substitution disclosure: giữ nguyên từ Exercise 03; source audit ghi nhận source commit `5734a76ee28cc9a4fd164294fc3ac2b0080b2b9`.
 - OCI index digest đã xác minh độc lập: `sha256:be9ea5586b301d65b0860a98d5f7a92eeabc465dca2f7496f5872ec8944ce41f`.
 - `linux/amd64` platform manifest: `sha256:75e3c007db82899df1ed47eecdfd8b697daab2be091a302ac035e3a19fddfdf4`.
-- Image config ID: `sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade`.
+- OCI config descriptor digest: `sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade`.
+- Image ID printed by Docker is daemon/image-store dependent; it is not interchangeable with index digest, platform manifest digest, or config descriptor. Workflow compares runtime image ID to the ID returned by the same runner's `docker image inspect`, and separately enforces registry index `RepoDigest`.
 - Docker config xác nhận entrypoint `java -jar app.jar`, Java runtime image, cổng container 8081. Không có HEALTHCHECK trong image.
 
 ## Runtime và phương pháp
@@ -30,6 +31,7 @@ Image config xác nhận database PostgreSQL cần thiết. Workflow dùng Postg
 | Resolved lowercase image | Chưa chạy |
 | Index digest actual | Chưa chạy |
 | Platform manifest baseline | `sha256:75e3c007db82899df1ed47eecdfd8b697daab2be091a302ac035e3a19fddfdf4` |
+| OCI config descriptor baseline | `sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade` |
 | Local config/image ID actual | Chưa chạy |
 | Detached app container state | Chưa chạy |
 | `/actuator/health` readiness | Chưa chạy |

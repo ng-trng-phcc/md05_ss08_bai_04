@@ -66,6 +66,11 @@ gh run watch RUN_ID --repo ng-trng-phcc/md05_ss08_bai_04 --exit-status
 gh run view RUN_ID --repo ng-trng-phcc/md05_ss08_bai_04
 gh run view RUN_ID --repo ng-trng-phcc/md05_ss08_bai_04 --log
 gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/RUN_ID/jobs
+gh run view 51817965542 --repo ng-trng-phcc/md05_ss08_bai_04 --log
+gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51817965542/jobs
+gh run view 51818179422 --repo ng-trng-phcc/md05_ss08_bai_04 --log
+gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51818179422/jobs
+git add .github/workflows/ci.yml && git commit -m 'Fix pulled image provenance assertion' && git push origin main
 gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs
 git add . && git commit -m '25-12-26 | md05_ss08_bài_04' && git push origin main
 gh release create ss08-bai-04 ...

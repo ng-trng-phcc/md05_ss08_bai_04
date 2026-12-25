@@ -43,7 +43,7 @@ Không có Docker daemon trên workstation ở socket mặc định (`/var/run/d
 - Image: `ghcr.io/ng-trng-phcc/payment-service:1.0.0`.
 - OCI index digest: `sha256:be9ea5586b301d65b0860a98d5f7a92eeabc465dca2f7496f5872ec8944ce41f`.
 - `linux/amd64` manifest: `sha256:75e3c007db82899df1ed47eecdfd8b697daab2be091a302ac035e3a19fddfdf4`.
-- Image config ID: `sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade`.
+- OCI config descriptor digest: `sha256:2e0d093b3cfd35263cbd99fcc4898ad223df7e1157c7a0509729bf18b13deade`. Docker's local image ID may instead be the OCI index digest depending on daemon image store; do not conflate those digest types.
 - Visibility: Public (Exercise 03 package verification); registry manifest was retrieved anonymously and digest matched report.
 - Actual app: QuickBite `user-service`, Java 17 / Spring Boot, aliased as `payment-service` only for educational registry naming. It does not implement payment functionality.
 
