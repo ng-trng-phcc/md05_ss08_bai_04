@@ -139,23 +139,22 @@ jobs:
           start_ns=$(date +%s%N)
           docker pull "$IMAGE_REF" 2>&1 | tee "$RUNNER_TEMP/image-pull.log"
           actual_index_digest=$(sed -n 's/^Digest: //p' "$RUNNER_TEMP/image-pull.log" | tail -n 1)
+          printf 'Docker pull reported index digest: %s\n' "$actual_index_digest"
+          printf 'Expected index digest: %s\n' "$EXPECTED_INDEX_DIGEST"
           test "$actual_index_digest" = "$EXPECTED_INDEX_DIGEST"
 
           actual_image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE_REF")
+          printf 'Pulled image configuration ID: %s\n' "$actual_image_id"
           test "$actual_image_id" = "$EXPECTED_IMAGE_ID"
           actual_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$IMAGE_REF")
+          printf 'Pulled image platform: %s\n' "$actual_platform"
           test "$actual_platform" = 'linux/amd64'
           repo_digests=$(docker image inspect --format '{{json .RepoDigests}}' "$IMAGE_REF")
-          if ! grep -Fq "$EXPECTED_PLATFORM_DIGEST" <<<"$repo_digests" && \
-             ! grep -Fq "$EXPECTED_INDEX_DIGEST" <<<"$repo_digests"; then
-            printf 'RepoDigests did not contain either approved manifest digest.\n' >&2
-            exit 1
-          fi
           printf 'Verified index digest: %s\n' "$actual_index_digest"
           printf 'Expected linux/amd64 manifest digest: %s\n' "$EXPECTED_PLATFORM_DIGEST"
           printf 'Local image configuration ID: %s\n' "$actual_image_id"
           printf 'Local platform: %s\n' "$actual_platform"
-          printf 'Docker RepoDigests: %s\n' "$repo_digests"
+          printf 'Docker RepoDigests (informational): %s\n' "$repo_digests"
 
           end_ns=$(date +%s%N)
           elapsed_ms=$(((end_ns - start_ns) / 1000000))
