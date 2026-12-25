@@ -57,7 +57,7 @@ docker rm -f ss08-bai04-verify ss08-bai04-postgres
 docker network rm ss08-bai04-net
 docker logout ghcr.io
 
-[WORKSTATION — pending; append actual IDs, outputs, release/cleanup commands after remote run]
+[WORKSTATION — implementation and remote verification]
 git add .
 git commit -m '25-12-26 | md05_ss08_bài_04 | implement GHCR pull verification workflow'
 git push origin main
@@ -71,6 +71,19 @@ gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51817965542/jobs
 gh run view 51818179422 --repo ng-trng-phcc/md05_ss08_bai_04 --log
 gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51818179422/jobs
 git add .github/workflows/ci.yml && git commit -m 'Fix pulled image provenance assertion' && git push origin main
+gh run watch 51818596284 --repo ng-trng-phcc/md05_ss08_bai_04 --exit-status
+gh run view 51818596284 --repo ng-trng-phcc/md05_ss08_bai_04
+gh run view 51818596284 --repo ng-trng-phcc/md05_ss08_bai_04 --log
+gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51818596284/jobs
+agent-browser --session ss08bai04-cd17ff03577e open https://github.com/ng-trng-phcc/md05_ss08_bai_03/pkgs/container/payment-service
+agent-browser --session ss08bai04-cd17ff03577e screenshot homework/session_08/exercise_04/02_ghcr_package_version.png
+agent-browser --session ss08bai04-cd17ff03577e open https://github.com/ng-trng-phcc/md05_ss08_bai_04/blob/main/.github/workflows/ci.yml
+agent-browser --session ss08bai04-cd17ff03577e screenshot homework/session_08/exercise_04/01_ghcr_pull_workflow.png
+grim homework/session_08/exercise_04/03_ghcr_authentication_success.png
+grim homework/session_08/exercise_04/04_docker_pull_success.png
+grim homework/session_08/exercise_04/05_detached_container_verified.png
+grim homework/session_08/exercise_04/07_workflow_execution_duration.png
+sha256sum homework/session_08/exercise_04/*.png
 gh api repos/ng-trng-phcc/md05_ss08_bai_04/actions/runs
 git add . && git commit -m '25-12-26 | md05_ss08_bài_04' && git push origin main
 gh release create ss08-bai-04 ...

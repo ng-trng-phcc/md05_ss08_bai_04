@@ -24,20 +24,52 @@ Source of truth đầy đủ: [`.github/workflows/ci.yml`](.github/workflows/ci.
 
 `docker pull` lấy image từ registry, không chạy compiler. `docker run -d` tạo container chạy nền nhưng không tự chứng minh app còn sống. Workflow giữ entrypoint `java -jar app.jar`, so image ID/entrypoint, kiểm tra running/restart count/logs, rồi chờ `/actuator/health` trả `UP`. PostgreSQL là dependency được xác nhận từ cấu hình runtime; DB tạm trên Docker network riêng không publish port, credential ngẫu nhiên được mask, và tài nguyên được dọn ở cleanup.
 
-## Kết quả thực tế
+## Kết quả thực tế — functional PASS
 
-Run cuối gắn với final `main` HEAD: **chưa có run để báo cáo**.
+Run xác minh thành công: [#3 — Correct immutable image identity verification](https://github.com/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51818596284).
 
-- GitHub Actions URL: [workflow runs](https://github.com/ng-trng-phcc/md05_ss08_bai_04/actions/workflows/ci.yml)
-- Published digest baseline đã đối chiếu trước CI; kết quả pull, authentication, container readiness và job timing chỉ được ghi sau log/run thật.
-- Mục tiêu <20 giây: chưa đánh giá; không suy diễn SLA từ image pull.
+- Commit của run evidence: `9c18f795bc8543cdfa3ea3502f1e7eb03470b37a`.
+- Job: `160200008789` — [Pull and Verify Published Image](https://github.com/ng-trng-phcc/md05_ss08_bai_04/actions/runs/51818596284/job/160200008789).
+- GitHub-hosted runner: Ubuntu 26.04.1 LTS.
+- `GITHUB_TOKEN` login: `Login Succeeded`; username từ `github.actor` là `ng-trng-phcc`; không dùng PAT.
+- Digest pull: `sha256:be9ea5586b301d65b0860a98d5f7a92eeabc465dca2f7496f5872ec8944ce41f` — khớp baseline Exercise 03.
+- Detached container: `ss08-bai04-verify`, `running=true`, `restarts=0`, entrypoint `java -jar app.jar`.
+- Readiness: `/actuator/health` trả `status=UP`.
+- Cleanup: PostgreSQL tạm, app container, Docker network và GHCR login đều được cleanup/logout.
+- Mục tiêu <20 giây: **NOT MET**; job execution thực tế là `29 s` (queue/wait khoảng `21 s` tách riêng). Functional result và performance target được đánh giá độc lập.
 - Chi tiết: [verification report](docs/verification-report.md), [official research](docs/research-notes.md), [commands](homework/session_08/exercise_04/linux_commands.txt).
 
 ## Evidence
 
-Ảnh genuine sẽ được thêm sau remote Actions run; không tạo ảnh minh họa kết quả khi chưa có run thật.
+Các ảnh dưới đây là screenshot genuine từ GitHub/browser và output `gh run view --log` của run `51818596284`; không chứa token/credential.
 
-<!-- Evidence screenshots are embedded here after the successful remote workflow run. -->
+### A — Workflow source
+
+![Workflow source](homework/session_08/exercise_04/01_ghcr_pull_workflow.png)
+
+### B — GHCR package và version
+
+![GHCR package](homework/session_08/exercise_04/02_ghcr_package_version.png)
+
+### C — GHCR authentication success
+
+![GHCR authentication success](homework/session_08/exercise_04/03_ghcr_authentication_success.png)
+
+### D — Image pull và digest
+
+![Docker pull success](homework/session_08/exercise_04/04_docker_pull_success.png)
+
+### E — Detached container và readiness
+
+![Detached container verification](homework/session_08/exercise_04/05_detached_container_verified.png)
+
+### F — Successful Actions workflow
+
+![Successful workflow](homework/session_08/exercise_04/06_github_actions_success.png)
+
+### G — Execution duration
+
+![Workflow execution duration](homework/session_08/exercise_04/07_workflow_execution_duration.png)
 
 ## Chạy lại
 
